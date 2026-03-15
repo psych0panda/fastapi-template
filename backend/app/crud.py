@@ -1,10 +1,11 @@
 import uuid
+from datetime import date, datetime
 from typing import Any
 
 from sqlmodel import Session, select
 
 from app.core.security import get_password_hash, verify_password
-from app.models import Item, ItemCreate, User, UserCreate, UserUpdate
+from app.models import AuditLog, Item, ItemCreate, User, UserCreate, UserUpdate
 
 
 def create_user(*, session: Session, user_create: UserCreate) -> User:
@@ -66,3 +67,40 @@ def create_item(*, session: Session, item_in: ItemCreate, owner_id: uuid.UUID) -
     session.commit()
     session.refresh(db_item)
     return db_item
+
+
+def _to_json_compatible(value: Any) -> Any:
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(k): _to_json_compatible(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_to_json_compatible(v) for v in value]
+    return value
+
+
+def create_audit_log(
+    *,
+    session: Session,
+    operation: str,
+    object_type: str,
+    object_id: uuid.UUID,
+    actor_user: User,
+    changed_data: dict[str, Any] | None = None,
+) -> AuditLog:
+    audit_log = AuditLog(
+        operation=operation,
+        object_type=object_type,
+        object_id=object_id,
+        actor_user_id=actor_user.id,
+        actor_email=actor_user.email,
+        actor_name=actor_user.full_name,
+        changed_data=_to_json_compatible(changed_data),
+    )
+    session.add(audit_log)
+    session.commit()
+    session.refresh(audit_log)
+    return audit_log
+

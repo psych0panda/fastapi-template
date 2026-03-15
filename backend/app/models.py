@@ -1,8 +1,9 @@
 import uuid
+from typing import Any
 from datetime import datetime, timezone
 
 from pydantic import EmailStr
-from sqlalchemy import DateTime
+from sqlalchemy import JSON, DateTime
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -106,6 +107,23 @@ class ItemPublic(ItemBase):
 class ItemsPublic(SQLModel):
     data: list[ItemPublic]
     count: int
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "audit_log"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    operation: str = Field(index=True, max_length=32)
+    object_type: str = Field(index=True, max_length=64)
+    object_id: uuid.UUID = Field(index=True)
+    actor_user_id: uuid.UUID | None = Field(default=None, index=True)
+    actor_email: str = Field(max_length=255)
+    actor_name: str | None = Field(default=None, max_length=255)
+    changed_data: dict[str, Any] | None = Field(default=None, sa_type=JSON)
+    created_at: datetime | None = Field(
+        default_factory=get_datetime_utc,
+        sa_type=DateTime(timezone=True),  # type: ignore
+    )
 
 
 # Generic message
